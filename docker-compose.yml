@@ -1,0 +1,31 @@
+# Local development services. In production the same images run on the server.
+services:
+  postgres:
+    image: postgres:16-alpine
+    # room for several API processes (API_WORKERS) plus the worker
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_USER: bulkconnect
+      POSTGRES_PASSWORD: bulkconnect_dev
+      POSTGRES_DB: bulkconnect
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bulkconnect"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # AOF persistence so queued messages survive a restart
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata:
+  redisdata:

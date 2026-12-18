@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+.DS_Store
+deploy/backups/
+
+
+# Website lives in its own repo (clone it into apps/web)
+apps/web/

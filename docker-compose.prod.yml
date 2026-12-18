@@ -1,0 +1,115 @@
+# Production stack: one server runs everything. Settings come from .env.production (made by deploy/make-env.sh).
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Test mode (fake SMSMobivas, free test credit) adds:  --profile test
+# Only Caddy is reachable from the internet (ports 80/443); the database and Redis are private.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://bulkconnect:${POSTGRES_PASSWORD}@postgres:5432/bulkconnect
+  REDIS_URL: redis://redis:6379
+  PUBLIC_BASE_URL: https://${SITE_ADDRESS}
+  TRUST_PROXY_HOPS: 1
+  TEST_MODE: ${TEST_MODE:-false}
+  MOBIVAS_BASE_URL: ${MOBIVAS_BASE_URL}
+  MOBIVAS_API_KEY: ${MOBIVAS_API_KEY}
+  MOBIVAS_CLIENT_ID: ${MOBIVAS_CLIENT_ID}
+  MOBIVAS_DLR_TOKEN: ${MOBIVAS_DLR_TOKEN}
+  MOBIVAS_BULK_BATCH_SIZE: ${MOBIVAS_BULK_BATCH_SIZE:-100}
+  BULK_MAX_REQUESTS_PER_SEC: ${BULK_MAX_REQUESTS_PER_SEC:-5}
+  MOBIVAS_LOW_BALANCE_UNITS: ${MOBIVAS_LOW_BALANCE_UNITS:-500}
+  DEFAULT_SENDER_ID: ${DEFAULT_SENDER_ID:-BULKCONNECT}
+  DEFAULT_PRICE_PER_SEGMENT_CENTS: ${DEFAULT_PRICE_PER_SEGMENT_CENTS:-50}
+  REFUND_ON_DLR_FAILURE: ${REFUND_ON_DLR_FAILURE:-false}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    environment:
+      POSTGRES_USER: bulkconnect
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: bulkconnect
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bulkconnect"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AOF so queued messages survive a restart; noeviction so queue data is never dropped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: { context: ., dockerfile: apps/server/Dockerfile }
+    image: bulkconnect-server
+    restart: unless-stopped
+    command: ["node", "dist/api.js"]
+    environment:
+      <<: *app-env
+      API_WORKERS: ${API_WORKERS:-2}
+      DB_POOL_MAX: ${DB_POOL_MAX:-20}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    image: bulkconnect-server
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment: *app-env
+    depends_on:
+      api: { condition: service_started }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${SITE_ADDRESS}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+
+  # Fake SMSMobivas for the test phase. Only runs with --profile test.
+  mock:
+    image: bulkconnect-server
+    profiles: ["test"]
+    restart: unless-stopped
+    command: ["node", "dist/mock/mobivas-mock.js"]
+    environment:
+      MOCK_HOST: 0.0.0.0
+      MOBIVAS_API_KEY: ${MOBIVAS_API_KEY}
+      MOBIVAS_CLIENT_ID: ${MOBIVAS_CLIENT_ID}
+      MOBIVAS_DLR_TOKEN: ${MOBIVAS_DLR_TOKEN}
+      PUBLIC_BASE_URL: http://api:4000 # delivery reports go straight to the API inside the server
+    depends_on:
+      api: { condition: service_started }
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

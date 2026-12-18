@@ -1,0 +1,20 @@
+{
+  "name": "bulkconnect",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "migrate": "npm run migrate -w @bulkconnect/server",
+    "seed": "npm run seed -w @bulkconnect/server",
+    "make-admin": "npm run make-admin -w @bulkconnect/server --",
+    "dev:api": "npm run dev:api -w @bulkconnect/server",
+    "dev:worker": "npm run dev:worker -w @bulkconnect/server",
+    "dev:mock": "npm run dev:mock -w @bulkconnect/server",
+    "test": "npm test -w @bulkconnect/server",
+    "typecheck": "npm run typecheck -w @bulkconnect/server",
+    "dev:web": "npm run dev -w @bulkconnect/web"
+  }
+}

@@ -1,0 +1,38 @@
+# Front door for BulkConnect. Caddy gets a free HTTPS certificate automatically.
+# SITE_ADDRESS is a real domain later; until then <server-ip-with-dashes>.sslip.io, a free name
+# that points at the server's IP, so HTTPS works with no domain bought.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Dashboard calls: /api/app/... -> API /app/...
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+	# Public developer API, SMSMobivas delivery reports, health check
+	handle /v1/* {
+		reverse_proxy api:4000
+	}
+	handle /webhooks/* {
+		reverse_proxy api:4000
+	}
+	handle /health {
+		reverse_proxy api:4000
+	}
+	# Everything else is the dashboard / website
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		level WARN
+	}
+}
