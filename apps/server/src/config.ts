@@ -21,6 +21,8 @@ const schema = z.object({
   BULK_MAX_REQUESTS_PER_SEC: z.coerce.number().positive().default(5),
 
   DEFAULT_SENDER_ID: z.string().min(1).default('BULKCONNECT'),
+  // The only email that can ever be a platform admin (the admin tab and /admin API)
+  ADMIN_EMAIL: z.string().email().transform((v) => v.trim().toLowerCase()).default('trillionairedesigns@gmail.com'),
   FAST_LANE_MAX_RECIPIENTS: z.coerce.number().int().positive().default(20),
   DEFAULT_PRICE_PER_SEGMENT_CENTS: z.coerce.number().int().positive().default(50),
   REFUND_ON_DLR_FAILURE: bool,

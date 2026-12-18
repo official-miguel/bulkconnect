@@ -61,7 +61,11 @@ export async function getSessionUser(token: string): Promise<SessionUser | null>
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [sha256(token)],
   );
-  return rows[0] ?? null;
+  const user = rows[0];
+  if (!user) return null;
+  // Admin needs both the database flag and the one allowed email
+  user.isAdmin = user.isAdmin && user.email.trim().toLowerCase() === config.ADMIN_EMAIL;
+  return user;
 }
 
 export interface SignupInput {

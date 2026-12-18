@@ -13,6 +13,12 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const { config } = await import('../config.js');
+  if (!remove && email !== config.ADMIN_EMAIL) {
+    console.error(`Only ${config.ADMIN_EMAIL} can be an admin.`);
+    process.exitCode = 1;
+    return;
+  }
   const { rows } = await pool.query<{ name: string; is_admin: boolean }>(
     'UPDATE users SET is_admin = $2 WHERE email = $1 RETURNING name, is_admin',
     [email, !remove],
